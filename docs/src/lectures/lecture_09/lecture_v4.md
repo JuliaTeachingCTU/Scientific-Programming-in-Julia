@@ -115,10 +115,10 @@ Note that we add since to prevent compiler to optimize the code to be equivalent
 Let's now use `rrules` defined in `ChainRulesCore.jl` to create a simple source-to-source AD system limited to functions without control flow (unlike our previous tape-based system).
 Almost all source-to-source AD systems follows following steps:
 
-    1. Obtain the code of the function to differentate. 
-    2. Convert the code into the SSA representation.
-    3. Transform it the code to perform the differentiation. 
-    4. Return the updated code back for the execution. 
+  1. Obtain the code of the function to differentate. 
+  2. Convert the code into the SSA representation.
+  3. Transform it the code to perform the differentiation. 
+  4. Return the updated code back for the execution. 
 
 Steps 1, 2 and 4 are plumbing, the real work is done in step 3. 
 
@@ -757,14 +757,14 @@ KeySet for a Dict{Any, Any} with 4 entries. Keys:
 The results agree with Zygote.
 
 !!! warning "`Base.inferencebarrier`"
-    `Base.inferencebarrier(fwd)` hides the type of `fwd` from the compiler, so the closure is called through dynamic dispatch. Since `RULES` holds values of type `Any`, the call is dynamic anyway. But there is one more reason. We have observed segmentation faults (in Julia 1.13 and 1.14) when an opaque closure created from generated code was called directly from compiled code with certain argument types. Mooncake also calls its rules through `inferencebarrier`.
+    `Base.inferencebarrier(fwd)` hides the type of `fwd` from the compiler, so the closure is called through dynamic dispatch. Since `RULES` holds values of type `Any`, the call is dynamic anyway. But there is one more reason. We have observed segmentation faults (in Julia 1.13 and 1.14) when an opaque closure created from generated code was called directly from compiled code with certain argument types. Mooncake used `inferencebarrier` for this on Julia 1.10; on newer versions it calls its closures directly, but it builds them from *inferred* `IRCode`, while ours are created from uninferred `CodeInfo`.
 
 The price of this flexibility is performance. Since `RULES` is a `Dict{Any,Any}`, the compiler does not know which rule is called, and the types of the pullbacks captured by the closures are not known. For `k`, the gradient takes ≈ 6–7 μs, while Zygote takes ≈ 20 ns.
 
 There is also a catch in combining derived rules with ChainRules. A derived pullback accepts only gradients of type `R`, the type of the output of its function. For a function returning `Float64`, it accepts a `Float64`, but not, e.g., a `ZeroTangent()`, which ChainRules uses for a gradient which is known to be zero. We handle thunks by `unthunk`, but a robust system has to fix the type of the gradient as a function of the type of the value. This is what Mooncake does: the type of the tangent of a value of type `T` is given by `tangent_type(T)`. Mooncake solves this by computing the type of every rule in advance, and by wrapping a not-yet-derived rule in a typed object (`LazyDerivedRule`), which derives the rule on its first call.
 
 ## What is missing
-Our AD system does not support control flow. The extension to functions with branches and loops (and to the recursion, which needs control flow to terminate) is shown in [full_ad.md](full_ad.md). That version records the pullbacks on a tape and the executed basic blocks on a trace. With the approach of this lecture, the pullback closure would capture the tape and the trace instead of the individual pullbacks. Diffractor did something more elaborate: it put the pullbacks of every basic block into a tuple, and linked these tuples into a list through phi nodes, such that the list records the executed path.
+Our AD system does not support control flow. The extension to functions with branches and loops (and to the recursion, which needs control flow to terminate) is shown in the series [Source-to-Source Automatic Differentiation in Julia](https://pevnak.github.io/Source2SourceADInJulia/). That version records the pullbacks on a tape and the executed basic blocks on a trace. With the approach of this lecture, the pullback closure would capture the tape and the trace instead of the individual pullbacks. Diffractor did something more elaborate: it put the pullbacks of every basic block into a tuple, and linked these tuples into a list through phi nodes, such that the list records the executed path.
 
 ## References
 * [Autodiff by G. Dalle](https://gdalle.github.io/JuliaOptimizationDays2024-AutoDiff/#/)
