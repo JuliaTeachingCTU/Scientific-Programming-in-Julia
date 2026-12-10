@@ -112,6 +112,20 @@ The types of tangents and cotangents depend on the types of the primals. However
     test_rrule(f1, randn(), randn())
     ```
     
+!!! details "Show solution"
+    ```julia
+    function ChainRulesCore.rrule(::typeof(f1), x::T, y::T) where T<: Real
+        y = f1(x, y)
+        function pullback(ȳ)
+            # return (tangent_for_function, tangent_for_x, tangent_for_y)
+            return NoTangent(), 2x * ȳ, 3 * ȳ
+        end
+        return y, pullback
+    end
+
+    test_rrule(f1, randn(), randn())
+    ```
+
 ```@example import_zygote
 using Zygote
 ```
@@ -135,6 +149,26 @@ For the function in this exercise, writing a custom rrule isn’t necessary; the
     - note that typical evaluation of primal maximum within `rrule` does not have to be the same as `mymaximum`
     - try to not look for the same maximum twice
 
+
+!!! details "Show solution"
+    ```julia
+    mymaximum(x) = maximum(x)
+
+    function ChainRulesCore.rrule(::typeof(mymaximum), x::AbstractArray{T}) where T
+        y, idx = findmax(x)
+
+        function pullback(ȳ)
+            x̄ = zero(x)        # same shape as x, typed zeros
+            x̄[idx] += ȳ        # only the max index gets the incoming gradient
+            return NoTangent(), x̄
+        end
+
+        return y, pullback
+    end
+
+    test_rrule(mymaximum, randn(10))
+    test_rrule(mymaximum, randn(10, 10))
+    ```
 
 ```julia
 julia> test_rrule(mymaximum, randn(10));
@@ -239,6 +273,27 @@ The functions `pool_naive` and `pool_sum` perform the same operation with the sa
     ```
 
 
+!!! details "Show solution"
+    ```julia
+    function ChainRulesCore.rrule(::typeof(pool_sum), x::AbstractArray, seg₁::AUR, seg₂::AUR)
+        y = pool_sum(x, seg₁, seg₂)
+
+        function pool_sum_pullback(ȳ)
+            x̄ = zero(x)
+            for (i, sᵢ) in enumerate(seg₁)
+                for (j, sⱼ) in enumerate(seg₂)
+                    x̄[sᵢ, sⱼ] .+= ȳ[i,j]
+                end
+            end
+            return NoTangent(), x̄, NoTangent(), NoTangent()
+        end
+
+        return y, pool_sum_pullback
+    end
+
+    test_rrule(pool_sum, x, s1, s2)
+    ```
+
 # Hausdorff distance example
 While sum pooling or finding the maximum may seem straightforward, combining concepts from these examples enables us to write efficient rrules for more complex tasks, such as computing Chamfer or Hausdorff distances. These metrics are highly relevant to our research, and creating custom rules for them significantly accelerated our experiments.
 Here is example of Hausdorff distance $d_{HD}(\mathbf{x},\mathbf{y}) = \max\big(h(\mathbf{x},\mathbf{y}), h(\mathbf{y},\mathbf{x}) \big)$, where $h(\mathbf{a},\mathbf{b}) = \max_{i} \min_{j} d(a_i, b_j)$
@@ -270,6 +325,42 @@ end
     - In backward function, first asign segment `o[sᵢ, sⱼ]` to temporary variable, then propagate `ȳ` in this segment and then make `o[sᵢ, sⱼ]` equal to temporary variable 
     - In backward_pool_hausdorff, use the index matrix from the forward pass to propagate gradients only through the identified indices. We suggest, temporarily store each segment’s values and restore them after updating the gradient.
 
+
+!!! details "Show solution"
+    ```julia
+    function forward_pool_hausdorff(x::AbstractMatrix, seg₁::AUR, seg₂::AUR)
+        o = similar(x, (length(seg₁), length(seg₂)))
+        indexes = Matrix{CartesianIndex{2}}(undef, length(seg₁), length(seg₂))
+        for (i, sᵢ) in enumerate(seg₁)
+            for (j, sⱼ) in enumerate(seg₂)
+                min₁, argmin₁ = findmin(x[sᵢ, sⱼ], dims=1)
+                min₂, argmin₂ = findmin(x[sᵢ, sⱼ], dims=2)
+                max₁, argmax₁ = findmax(min₁)
+                max₂, argmax₂ = findmax(min₂)
+                argmaxmins = [argmin₁[argmax₁], argmin₂[argmax₂]]
+                h, m = findmax([max₁, max₂])
+                o[i, j] = h
+                indexes[i, j] = argmaxmins[m]
+
+            end
+        end
+        return o, indexes
+    end
+
+    function backward_pool_hausdorff(ȳ, x, seg₁, seg₂, argmaxmins)
+        o = zero(x)
+        for (i, sᵢ) in enumerate(seg₁)
+            for (j, sⱼ) in enumerate(seg₂)
+                segment = o[sᵢ, sⱼ]
+                segment[argmaxmins[i, j]] += ȳ[i, j]
+                o[sᵢ, sⱼ] .= segment # updated segment
+            end
+        end
+        return NoTangent(), o, NoTangent(), NoTangent(), NoTangent()
+    end
+
+    test_rrule(pool, x, s1, s2, HausdorffDistance)
+    ```
 
 ```julia
 @benchmark gradient(a->sum(pool_naive(a, s1, s2, HausdorffDistance)), x)
