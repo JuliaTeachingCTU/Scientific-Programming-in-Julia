@@ -51,6 +51,7 @@ pages = [
         "7: Macros" => "lecture_07/lecture.md",
         "8: Automatic differentiation" => "lecture_08/lecture.md",
         "9: Automatic differentiation 2" => "lecture_09/lecture_v4.md",
+        "10: Parallel programming with Julia" => "lecture_10/lecture.md",
         "X: Manipulating Intermediate Represenation (IR)" => "lecture_09/lecture_v1.md",
     ]),
     "Labs" => add_prefix("./lectures", [
@@ -63,6 +64,7 @@ pages = [
         "7: Macros" => "lecture_07/lab.md",
         "8: Reverse mode differentiation" => "lecture_08/lab.md",
         "9: Custom Rules For Differentiation" => "lecture_09/lab.md",
+        "10: Parallel computing" => "lecture_10/lab.md",
     ]),
     "Homeworks" => add_prefix("./lectures", [
         "1: Introduction" => "lecture_01/hw.md",
